@@ -15,10 +15,10 @@ SYSTEM = (
 Message = dict[str, str]
 
 
-def call_chat_model(messages: list[Message]) -> dict[str, Any]:
+def call_chat_model(messages: list[Message], *, model: str | None = None) -> dict[str, Any]:
     key = os.getenv("AGENT_OPENAI_API_KEY", "").strip()
     base = os.getenv("AGENT_OPENAI_BASE_URL", "").strip().rstrip("/")
-    model = os.getenv("AGENT_OPENAI_MODEL", "").strip()
+    model = model or os.getenv("AGENT_OPENAI_MODEL", "").strip()
     if not all((key, base, model)):
         raise RuntimeError("请在 .env 或环境变量中填写模型地址、模型名和 API Key。")
 

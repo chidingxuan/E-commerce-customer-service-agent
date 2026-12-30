@@ -6,9 +6,35 @@
 | --- | --- | --- |
 | [lesson-01](https://github.com/chidingxuan/E-commerce-customer-service-agent/tree/lesson-01) | 终端连续对话、三轮历史和 Token 汇总 | [homework.py](homework.py) |
 | [lesson-02](https://github.com/chidingxuan/E-commerce-customer-service-agent/tree/lesson-02) | FastAPI 对话接口、会话隔离和错误处理 | [backend/main.py](https://github.com/chidingxuan/E-commerce-customer-service-agent/blob/lesson-02/backend/main.py) |
-| [lesson-03](https://github.com/chidingxuan/E-commerce-customer-service-agent/tree/lesson-03) | 客服角色、回答来源和业务能力边界 | [customer_service_agent.py](backend/agents/customer_service_agent.py) |
+| [lesson-03](https://github.com/chidingxuan/E-commerce-customer-service-agent/tree/lesson-03) | 客服角色、回答来源和业务能力边界 | [customer_service_agent.py](https://github.com/chidingxuan/E-commerce-customer-service-agent/blob/lesson-03/backend/agents/customer_service_agent.py) |
+| [lesson-04](https://github.com/chidingxuan/E-commerce-customer-service-agent/tree/lesson-04) | 结构化意图识别、情绪分析和备用回复 | [customer_service_agent.py](backend/agents/customer_service_agent.py) |
 
-比较相邻版本　[01 → 02](https://github.com/chidingxuan/E-commerce-customer-service-agent/compare/lesson-01...lesson-02) · [02 → 03](https://github.com/chidingxuan/E-commerce-customer-service-agent/compare/lesson-02...lesson-03)
+比较相邻版本　[01 → 02](https://github.com/chidingxuan/E-commerce-customer-service-agent/compare/lesson-01...lesson-02) · [02 → 03](https://github.com/chidingxuan/E-commerce-customer-service-agent/compare/lesson-02...lesson-03) · [03 → 04](https://github.com/chidingxuan/E-commerce-customer-service-agent/compare/lesson-03...lesson-04)
+
+## 第 04 课 · 申请退货的顾客一定不满意吗？
+
+“请问怎么退货？”和“刚到手就坏了，太失望了，我要退货！”都属于 `refund_request`。前者只是询问流程，后者表达了失望。把意图和情绪分开，就可以在说明售后入口时，按顾客的实际语气决定是否先表达理解。
+
+按[本地运行](#本地运行)启动服务，在 [API 文档](http://127.0.0.1:8000/docs) 的 `POST /chat` 中发送下面的请求。换成第二句话时也换一个 `session_id`，方便单独观察各自的回答。
+
+```json
+{
+  "session_id": "return-demo",
+  "runtime_user_id": "customer-1",
+  "user_message": "请问怎么退货？"
+}
+```
+
+| 观察点 | 这个例子会发生什么 |
+| --- | --- |
+| `intent` 和 `intent_result.source` | [规则](backend/agents/intent_rules.py)命中“退货”，直接返回 `refund_request` 和 `rules`，跳过分类模型。 |
+| `intent_result.sentiment` | 规则只判断意图，情绪留空。模型参与分类时，这里可以有值。 |
+| `session_state.sentiment` | 优先保留分类模型的判断，缺失时由[回答模型](backend/models/answer_client.py)补充。期望第一句为 `neutral`，第二句为 `negative`，实际结果取决于模型。 |
+| `session_state.model_answer.used_model` | `true` 表示使用了通过校验的模型回答。`false` 表示使用备用回复，原因见 `fallback_reason`。 |
+
+再试“我不是要退款，我想看物流”。遇到否定、模糊或冲突的诉求时，[分类器](backend/models/classifier_client.py)只读取本轮问题。若结果通过校验，来源为 `classifier`。若分类失败，意图为 `unknown`，来源为 `rules_fallback`。两条路径都会继续尝试生成客服回答。
+
+**情绪识别练习**支持 `positive`、`neutral` 和 `negative` 三个值。两个模型都没有有效判断时，最终情绪保留为 `null`。回答模型超时、缺少配置或返回的 JSON 无效时，接口会返回 HTTP 200 和备用回复，历史及计数保持不变。识别退款诉求不会提交退款申请。
 
 ## 第 03 课 · 客服能确认优惠吗？
 
@@ -35,7 +61,7 @@
 
 顶层的 `reasoning_summary` 由后端生成，记录本次用了几轮历史、是否查询了业务数据。请求里设 `"reasoning_view": "off"` 或 `"debug": false` 可隐藏摘要，回答来源仍会返回。
 
-[消息组装函数](backend/agents/customer_service_agent.py) 只发送客服说明、最近三轮成功问答和本次问题。顾客自己说的“我是会员”会随问题发给模型，独立传入的 `runtime_member_level` 只保留在响应的 `session_state.runtime_context` 中。这个示例没有核验会员身份。
+[第 03 课的消息组装函数](https://github.com/chidingxuan/E-commerce-customer-service-agent/blob/lesson-03/backend/agents/customer_service_agent.py) 只发送客服说明、最近三轮成功问答和本次问题。顾客自己说的“我是会员”会随问题发给模型，独立传入的 `runtime_member_level` 只保留在响应的 `session_state.runtime_context` 中。这个示例没有核验会员身份。
 
 ## 第 02 课 · 让不同会话各自保留三轮问答
 
@@ -53,7 +79,7 @@
 
 ### 一条请求经过哪些文件
 
-1. [schemas.py](backend/api/schemas.py) 定义请求和响应字段。[routes.py](backend/api/routes.py) 接收通过校验的请求，模型调用失败时返回 HTTP 503。
+1. [schemas.py](backend/api/schemas.py) 定义请求和响应字段。[routes.py](backend/api/routes.py) 接收通过校验的请求，第 02、03 课在模型调用失败时返回 HTTP 503，第 04 课改用备用回复。
 2. [customer_service_agent.py](backend/agents/customer_service_agent.py) 按用户 ID 和会话 ID 查找历史，取最近三轮问答，加上本次提问。只有收到有效回复，才更新历史和计数。
 3. [llm_client.py](llm_client.py) 负责发送模型请求。昵称、会员等级和页面信息随响应返回，未拼进模型消息。
 
@@ -81,7 +107,9 @@ python -m pip install -r requirements.txt
 
 首次运行脚本前，将 [.env.example](.env.example) 复制为 `.env`，填写自己的 `AGENT_OPENAI_API_KEY`，并确认接口地址和模型名与服务商一致。也可以直接设置这三个环境变量。请勿提交密钥。对话会发给配置的模型服务，可能产生费用，请用虚构的顾客信息练习。
 
-第 01 课运行 `python homework.py`。第 02、03 课在仓库根目录启动服务。
+第 04 课可在 `.env` 中设置 `AGENT_CLASSIFIER_MODEL`，留空时复用 `AGENT_OPENAI_MODEL`。规则直接命中时只调用回答模型，其他情况通常会先分类再回答，共两次请求。两个模型都需要支持按提示返回 JSON。
+
+第 01 课运行 `python homework.py`。第 02 至 04 课在仓库根目录启动服务。
 
 ```sh
 python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000

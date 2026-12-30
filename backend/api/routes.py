@@ -1,30 +1,32 @@
-"""第 03 课服务接口。"""
+"""第 04 课服务接口。"""
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter
 
-from backend.agents.customer_service_agent import AGENT_VERSION, Lesson03Agent
+from backend.agents.customer_service_agent import AGENT_VERSION, Lesson04Agent
 from backend.api.schemas import ChatRequest, ChatResponse
 
 
-def create_router(agent: Lesson03Agent) -> APIRouter:
+def create_router(agent: Lesson04Agent) -> APIRouter:
     router = APIRouter()
 
     @router.get("/health")
     def health():
-        return {"status": "ok", "lesson": "03"}
+        return {"status": "ok", "lesson": "04"}
 
     @router.get("/capabilities")
     def capabilities():
         return {
             "schema_version": "agent_capabilities_v1",
-            "lesson": {"id": AGENT_VERSION, "number": 3, "title": "客服回答的业务边界"},
+            "lesson": {"id": AGENT_VERSION, "number": 4, "title": "意图与情绪识别"},
             "endpoints": {"health": True, "chat": True},
             "features": {
                 "chat": True,
                 "runtime_context": True,
                 "reasoning_summary": True,
                 "reasoning_content": False,
-                "structured_intent": False,
+                "structured_intent": True,
+                "sentiment": True,
+                "grounded_model_answer": True,
                 "rag_citations": False,
                 "tool_calls": False,
                 "workflow": False,
@@ -35,9 +37,6 @@ def create_router(agent: Lesson03Agent) -> APIRouter:
 
     @router.post("/chat")
     def chat(request: ChatRequest) -> ChatResponse:
-        try:
-            return agent.chat(request)
-        except RuntimeError as exc:
-            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        return agent.chat(request)
 
     return router
